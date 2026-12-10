@@ -41,3 +41,31 @@ def test_inhibitors_are_read_from_plain_data():
 def test_invalid_input_is_rejected_with_the_offending_name(data, message):
     with pytest.raises(ValueError, match=message):
         parse_config(data)
+
+
+def test_the_edges_of_every_range_are_allowed():
+    config = Config(
+        years=1,
+        population=1,
+        starting_ventures=1,
+        idea_chance=0.0,
+        investor_chance=0.0,
+        printing_chance=1.0,
+        job_change_chance=1.0,
+        wage_share=1.0,
+        capital_spend=0.0,
+        living_cost=0.0,
+        starting_money=0.0,
+        starting_venture_capital=0.0,
+        lifetime_loss_below_living_cost=0.0,
+        reserve_years=0.0,
+        own_work_years=0.0,
+        inhibitors=(Inhibitor("x", 0.0, {"skill": 0.0}), Inhibitor("y", 1.0, {})),
+    )
+    assert config.population == 1
+
+
+@pytest.mark.parametrize("name", ["lifetime", "venture_cost"])
+def test_what_must_be_above_zero_rejects_zero(name):
+    with pytest.raises(ValueError, match=f"{name} must be above 0"):
+        Config(**{name: 0})

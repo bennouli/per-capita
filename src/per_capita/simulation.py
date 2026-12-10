@@ -192,9 +192,9 @@ class _World:
         self.tick += 1
         self.printed = 0.0
         self._age_and_replace_the_dead()
-        self._pay_out(self._spend_living_cost())
         self._turn_ideas_into_ventures()
         self._change_jobs()
+        self._pay_out(self._spend_living_cost())
         self.record()
 
     def _age_and_replace_the_dead(self) -> None:

@@ -221,10 +221,123 @@ def test_every_individual_works_for_an_existing_venture():
 
 
 def test_revenue_is_what_individuals_spent_and_is_paid_out_in_full():
-    tables = run(replace(SMALL, capital_spend=0.0))
+    tables = run(replace(SMALL, capital_spend=0.0, starting_ventures=40))
     individuals = by_tick(rows(tables, "individuals"))
     for tick, ventures in by_tick(rows(tables, "ventures")).items():
         revenue = sum(venture["revenue"] for venture in ventures)
         assert revenue == pytest.approx(sum(p["spent"] for p in individuals[tick]))
         assert sum(p["wage"] for p in individuals[tick]) == pytest.approx(0.8 * revenue)
         assert sum(p["dividend"] for p in individuals[tick]) == pytest.approx(0.2 * revenue)
+
+
+def test_without_any_skill_the_wages_are_shared_equally():
+    config = replace(SMALL, inhibitors=(Inhibitor("x", 1.0, {"skill": 0.0}),), starting_ventures=1)
+    people = by_tick(rows(run(config), "individuals"))[1]
+    assert people[0]["wage"] > 0
+    assert all(person["wage"] == pytest.approx(people[0]["wage"]) for person in people)
+
+
+def test_willing_investors_without_spare_money_fund_nothing():
+    config = replace(
+        SMALL, idea_chance=1.0, investor_chance=1.0, printing_chance=0.0, starting_money=0.0
+    )
+    attempts = rows(run(config), "attempts")
+    assert attempts and all(attempt["invested"] == 0 for attempt in attempts)
+    assert not any(attempt["started"] for attempt in attempts)
+
+
+WELL_PAID = replace(
+    SMALL,
+    starting_money=0.0,
+    starting_venture_capital=1e8,
+    capital_spend=0.5,
+    idea_chance=1.0,
+    investor_chance=0.0,
+    printing_chance=0.0,
+    venture_cost=1e6,
+    years=1,
+)
+
+
+@pytest.mark.parametrize("years_of_work", [1.0, 2.0])
+def test_free_time_stands_in_for_missing_money(years_of_work):
+    tables = run(replace(WELL_PAID, own_work_years=years_of_work))
+    by_work = [a for a in rows(tables, "attempts") if a["own_work"] > 0]
+    assert by_work
+    wage = {(p["tick"], p["id"]): p["wage"] for p in rows(tables, "individuals")}
+    for attempt in by_work:
+        beyond_living_cost = wage[attempt["tick"] - 1, attempt["founder"]] * 12 - 12_000.0
+        missing = 1e6 - attempt["own_money"]
+        expected = min(missing, beyond_living_cost * years_of_work)
+        assert attempt["own_work"] == pytest.approx(expected)
+        assert attempt["started"] == (attempt["own_work"] == pytest.approx(missing))
+
+
+def test_without_years_of_own_work_free_time_adds_nothing():
+    attempts = rows(run(replace(WELL_PAID, own_work_years=0.0)), "attempts")
+    assert attempts and all(attempt["own_work"] == 0 for attempt in attempts)
+
+
+def test_below_living_cost_there_is_no_free_time():
+    config = replace(SMALL, starting_money=0.0, idea_chance=1.0, years=2)
+    tables = run(config)
+    below = {(p["tick"], p["id"]) for p in rows(tables, "individuals") if p["below_living_cost"]}
+    attempts = [a for a in rows(tables, "attempts") if (a["tick"] - 1, a["founder"]) in below]
+    assert attempts and all(attempt["own_work"] == 0 for attempt in attempts)
+
+
+def test_the_reserve_is_kept_back_from_a_venture():
+    config = replace(SMALL, idea_chance=1.0, starting_money=30_000.0, years=1, printing_chance=1.0)
+    first = rows(run(config), "attempts")[0]
+    assert 0 < first["own_money"] <= 30_000.0 - 12_000.0 + 12_000.0 / 12 * first["tick"]
+
+
+NEEDS_INVESTORS = replace(SMALL, idea_chance=1.0, investor_chance=1.0, printing_chance=0.0, years=1)
+
+
+def test_a_background_can_shut_out_investors():
+    shut_out = Inhibitor("x", 1.0, {"investor_funding": 0.0})
+    assert any(a["invested"] > 0 for a in rows(run(NEEDS_INVESTORS), "attempts"))
+    attempts = rows(run(replace(NEEDS_INVESTORS, inhibitors=(shut_out,))), "attempts")
+    assert attempts and all(attempt["invested"] == 0 for attempt in attempts)
+
+
+def test_investors_are_drawn_by_how_much_spare_money_they_have():
+    modest = Inhibitor("modest", 0.5, {"starting_money": 0.002})
+    config = replace(NEEDS_INVESTORS, population=100, starting_money=1e7, inhibitors=(modest,))
+    tables = run(config)
+    background = {p["id"]: p["background"] for p in rows(tables, "individuals")}
+    investors = [a["investor"] for a in rows(tables, "attempts") if a["invested"] > 0]
+    assert len(investors) > 20
+    assert sum(background[investor] == "" for investor in investors) > 0.9 * len(investors)
+
+
+def test_everyone_ages_by_one_tick_per_tick():
+    people = by_tick(rows(run(replace(SMALL, starting_money=1e9, years=1)), "individuals"))
+    before = {person["id"]: person["age"] for person in people[0]}
+    survivors = [person for person in people[1] if person["id"] in before]
+    assert survivors
+    for person in survivors:
+        assert person["age"] == pytest.approx(before[person["id"]] + 1 / 12)
+
+
+def test_nobody_is_recorded_past_the_end_of_a_full_lifetime():
+    people = rows(run(replace(SMALL, starting_money=1e9, lifetime=10, years=20)), "individuals")
+    assert all(person["age"] < 10 for person in people)
+
+
+def test_a_started_venture_records_its_founder_and_promise():
+    tables = run(replace(SMALL, idea_chance=1.0, printing_chance=1.0, years=1))
+    ventures = {v["id"]: v for v in rows(tables, "ventures")}
+    started = [a for a in rows(tables, "attempts") if a["started"]]
+    assert started
+    for attempt in started:
+        assert ventures[attempt["venture"]]["founder"] == attempt["founder"]
+        assert ventures[attempt["venture"]]["promise"] == attempt["promise"]
+
+
+def test_a_venture_without_employees_takes_and_pays_nothing():
+    config = replace(SMALL, population=5, starting_ventures=40, job_change_chance=1.0, years=1)
+    idle = [v for v in rows(run(config), "ventures") if v["employees"] == 0 and v["tick"] > 0]
+    assert idle
+    assert all(v["revenue"] == v["wages_paid"] == v["dividends_paid"] == 0 for v in idle)
