@@ -7,12 +7,7 @@ from random import Random
 
 from per_capita.chance import per_tick, shifted, ticks_per_year
 from per_capita.config import Config
-
-
-@dataclass(frozen=True, slots=True)
-class Table:
-    columns: tuple[str, ...]
-    rows: list[tuple]
+from per_capita.tables import Table, new_tables
 
 
 @dataclass(slots=True)
@@ -58,53 +53,6 @@ class Funding:
     missing: float
 
 
-_COLUMNS = {
-    "world": ("tick", "year", "population", "ventures", "deaths", "printed", "money_total"),
-    "individuals": (
-        "tick",
-        "id",
-        "parent",
-        "background",
-        "age",
-        "lifetime",
-        "skill_potential",
-        "creativity_potential",
-        "skill",
-        "creativity",
-        "money",
-        "employer",
-        "wage",
-        "dividend",
-        "spent",
-        "below_living_cost",
-    ),
-    "ventures": (
-        "tick",
-        "id",
-        "founder",
-        "promise",
-        "capital",
-        "employees",
-        "revenue",
-        "wages_paid",
-        "dividends_paid",
-    ),
-    "shares": ("tick", "venture", "holder", "share"),
-    "attempts": (
-        "tick",
-        "founder",
-        "promise",
-        "own_money",
-        "own_work",
-        "investor",
-        "invested",
-        "printed",
-        "started",
-        "venture",
-    ),
-}
-
-
 def run(config: Config) -> dict[str, Table]:
     """Run a whole simulation and return every data point of every tick."""
     world = _World(config)
@@ -131,7 +79,7 @@ class _World:
         config = self.config
         self.rng = Random(config.seed)
         self.ticks = ticks_per_year(config.tick_length)
-        self.tables = {name: Table(columns, []) for name, columns in _COLUMNS.items()}
+        self.tables = new_tables()
         for _ in range(config.population):
             background = tuple(i.name for i in config.inhibitors if self.rng.random() < i.share)
             person = self._spawn(None, background, 0.0)
@@ -269,19 +217,17 @@ class _World:
         venture = None
         if funding.missing <= 0:
             venture = self._start(founder, promise, funding)
-        self.tables["attempts"].rows.append(
-            (
-                self.tick,
-                founder.id,
-                promise,
-                funding.own_money,
-                funding.own_work,
-                funding.investor.id if funding.investor else None,
-                funding.invested,
-                funding.printed,
-                venture is not None,
-                venture.id if venture else None,
-            )
+        self.tables["attempts"].add(
+            tick=self.tick,
+            founder=founder.id,
+            promise=promise,
+            own_money=funding.own_money,
+            own_work=funding.own_work,
+            investor=funding.investor.id if funding.investor else None,
+            invested=funding.invested,
+            printed=funding.printed,
+            started=venture is not None,
+            venture=venture.id if venture else None,
         )
 
     def _plan_funding(self, founder: Individual, promise: float) -> Funding:
@@ -293,7 +239,9 @@ class _World:
         missing -= own_work
         investor, invested = self._ask_investor(founder, promise, missing)
         missing -= invested
-        printed = missing if missing > 0 and self.rng.random() < self.config.printing_chance else 0
+        printed = (
+            missing if missing > 0 and self.rng.random() < self.config.printing_chance else 0.0
+        )
         return Funding(own_money, own_work, investor, invested, printed, missing - printed)
 
     def _own_work(self, founder: Individual) -> float:
@@ -340,54 +288,46 @@ class _World:
     def record(self) -> None:
         tick = self.tick
         people, ventures = self.people.values(), self.ventures.values()
-        money = sum(p.money for p in people) + sum(v.capital for v in ventures)
         employees = Counter(p.employer for p in people)
-        self.tables["world"].rows.append(
-            (
-                tick,
-                tick / self.ticks,
-                len(people),
-                len(ventures),
-                self.deaths,
-                self.printed,
-                money,
+        self.tables["world"].add(
+            tick=tick,
+            year=tick / self.ticks,
+            population=len(people),
+            ventures=len(ventures),
+            deaths=self.deaths,
+            printed=self.printed,
+            money_total=sum(p.money for p in people) + sum(v.capital for v in ventures),
+        )
+        for p in people:
+            self.tables["individuals"].add(
+                tick=tick,
+                id=p.id,
+                parent=p.parent,
+                background="+".join(p.background),
+                age=p.age,
+                lifetime=p.lifetime,
+                skill_potential=p.skill_potential,
+                creativity_potential=p.creativity_potential,
+                skill=p.skill,
+                creativity=p.creativity,
+                money=p.money,
+                employer=p.employer,
+                wage=p.wage,
+                dividend=p.dividend,
+                spent=p.spent,
+                below_living_cost=p.below_living_cost,
             )
-        )
-        self.tables["individuals"].rows.extend(
-            (
-                tick,
-                p.id,
-                p.parent,
-                "+".join(p.background),
-                p.age,
-                p.lifetime,
-                p.skill_potential,
-                p.creativity_potential,
-                p.skill,
-                p.creativity,
-                p.money,
-                p.employer,
-                p.wage,
-                p.dividend,
-                p.spent,
-                p.below_living_cost,
+        for v in ventures:
+            self.tables["ventures"].add(
+                tick=tick,
+                id=v.id,
+                founder=v.founder,
+                promise=v.promise,
+                capital=v.capital,
+                employees=employees[v.id],
+                revenue=v.revenue,
+                wages_paid=v.wages_paid,
+                dividends_paid=v.dividends_paid,
             )
-            for p in people
-        )
-        self.tables["ventures"].rows.extend(
-            (
-                tick,
-                v.id,
-                v.founder,
-                v.promise,
-                v.capital,
-                employees[v.id],
-                v.revenue,
-                v.wages_paid,
-                v.dividends_paid,
-            )
-            for v in ventures
-        )
-        self.tables["shares"].rows.extend(
-            (tick, v.id, holder, share) for v in ventures for holder, share in v.shares.items()
-        )
+            for holder, share in v.shares.items():
+                self.tables["shares"].add(tick=tick, venture=v.id, holder=holder, share=share)
