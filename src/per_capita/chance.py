@@ -4,6 +4,7 @@ from collections.abc import Iterable
 from math import prod
 
 _TICKS_PER_YEAR = {"day": 365, "week": 52, "month": 12, "year": 1}
+TICK_LENGTHS = tuple(_TICKS_PER_YEAR)
 
 
 def ticks_per_year(tick_length: str) -> int:

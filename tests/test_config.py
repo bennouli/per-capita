@@ -29,7 +29,7 @@ def test_inhibitors_are_read_from_plain_data():
         ({"starting_ventures": 0}, "starting_ventures"),
         ({"venture_cost": 0}, "venture_cost"),
         ({"living_cost": -1}, "living_cost"),
-        ({"tick_length": "fortnight"}, "tick length"),
+        ({"tick_length": "fortnight"}, "tick_length"),
         ({"printing_chance": 1.5}, "printing_chance"),
         ({"wage_share": -0.1}, "wage_share"),
         ({"inhibitors": [{"name": "x", "share": 2, "impacts": {}}]}, "share"),
@@ -71,3 +71,50 @@ def test_the_edges_of_every_range_are_allowed():
 def test_what_must_be_above_zero_rejects_zero(name):
     with pytest.raises(ValueError, match=f"{name} must be above 0"):
         Config(**{name: 0})
+
+
+def inhibitor(**changes):
+    return {"inhibitors": [{"name": "x", "share": 1, "impacts": {}} | changes]}
+
+
+WRONGLY_TYPED = [
+    ({"population": "5"}, "population"),
+    ({"population": 5.5}, "population"),
+    ({"population": True}, "population"),
+    ({"years": 2.5}, "years"),
+    ({"seed": "a"}, "seed"),
+    ({"tick_length": 5}, "tick_length"),
+    ({"living_cost": "x"}, "living_cost"),
+    ({"living_cost": None}, "living_cost"),
+    ({"wage_share": [0.5]}, "wage_share"),
+    ({"inhibitors": {"a": 1}}, "inhibitors"),
+    ({"inhibitors": ["x"]}, "inhibitors"),
+    (inhibitor(share="a"), "share"),
+    (inhibitor(impacts=[1]), "impacts"),
+    (inhibitor(impacts={"skill": "x"}), "skill"),
+    (inhibitor(name=5), "name"),
+    (inhibitor(name=""), "name"),
+    (inhibitor(colour="red"), "colour"),
+]
+
+
+@pytest.mark.parametrize("data, message", WRONGLY_TYPED)
+def test_a_value_of_the_wrong_kind_is_rejected_with_its_name(data, message):
+    with pytest.raises(ValueError, match=message):
+        parse_config(data)
+
+
+def test_two_inhibitors_cannot_share_a_name():
+    twice = [{"name": "x", "share": 1, "impacts": {}}] * 2
+    with pytest.raises(ValueError, match="'x' more than once"):
+        parse_config({"inhibitors": twice})
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf")])
+def test_a_number_must_be_finite(value):
+    with pytest.raises(ValueError, match="living_cost"):
+        Config(living_cost=value)
+
+
+def test_a_whole_number_is_fine_where_any_number_is_allowed():
+    assert parse_config({"living_cost": 9000}).living_cost == 9000
