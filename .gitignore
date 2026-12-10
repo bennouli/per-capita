@@ -14,3 +14,7 @@ dist/
 
 # Simulation output
 out/
+.metrics/
+.coverage
+mutants/
+target/

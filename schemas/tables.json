@@ -1,0 +1,357 @@
+{
+  "version": 1,
+  "csv": {
+    "empty": "",
+    "true": "true",
+    "false": "false"
+  },
+  "tables": {
+    "world": {
+      "description": "One row per tick: totals of the whole simulation.",
+      "columns": [
+        {
+          "name": "tick",
+          "type": "integer",
+          "unit": null,
+          "nullable": false,
+          "description": "The tick the row describes. 0 is the state before the first."
+        },
+        {
+          "name": "year",
+          "type": "number",
+          "unit": "years",
+          "nullable": false,
+          "description": "Time since the start."
+        },
+        {
+          "name": "population",
+          "type": "integer",
+          "unit": null,
+          "nullable": false,
+          "description": "Individuals alive."
+        },
+        {
+          "name": "ventures",
+          "type": "integer",
+          "unit": null,
+          "nullable": false,
+          "description": "Ventures that exist."
+        },
+        {
+          "name": "deaths",
+          "type": "integer",
+          "unit": null,
+          "nullable": false,
+          "description": "Individuals who died in this tick."
+        },
+        {
+          "name": "printed",
+          "type": "number",
+          "unit": "money",
+          "nullable": false,
+          "description": "Money created in this tick."
+        },
+        {
+          "name": "money_total",
+          "type": "number",
+          "unit": "money",
+          "nullable": false,
+          "description": "All money held by individuals and ventures."
+        }
+      ]
+    },
+    "individuals": {
+      "description": "One row per living individual per tick.",
+      "columns": [
+        {
+          "name": "tick",
+          "type": "integer",
+          "unit": null,
+          "nullable": false,
+          "description": "The tick the row describes. 0 is the state before the first."
+        },
+        {
+          "name": "id",
+          "type": "integer",
+          "unit": null,
+          "nullable": false,
+          "description": "The individual. Ids are shared with ventures and never reused."
+        },
+        {
+          "name": "parent",
+          "type": "integer",
+          "unit": null,
+          "nullable": true,
+          "description": "The individual this one replaced. Empty for the starting population."
+        },
+        {
+          "name": "background",
+          "type": "string",
+          "unit": null,
+          "nullable": false,
+          "description": "Names of the inhibitors that apply, joined by +."
+        },
+        {
+          "name": "age",
+          "type": "number",
+          "unit": "years",
+          "nullable": false,
+          "description": "Age."
+        },
+        {
+          "name": "lifetime",
+          "type": "number",
+          "unit": "years",
+          "nullable": false,
+          "description": "Age at which the individual dies."
+        },
+        {
+          "name": "skill_potential",
+          "type": "number",
+          "unit": "from 0 to 1",
+          "nullable": false,
+          "description": "Potential for skill."
+        },
+        {
+          "name": "creativity_potential",
+          "type": "number",
+          "unit": "from 0 to 1",
+          "nullable": false,
+          "description": "Potential for creativity."
+        },
+        {
+          "name": "skill",
+          "type": "number",
+          "unit": null,
+          "nullable": false,
+          "description": "Skill potential after the background's impact."
+        },
+        {
+          "name": "creativity",
+          "type": "number",
+          "unit": null,
+          "nullable": false,
+          "description": "Creativity potential after the background's impact."
+        },
+        {
+          "name": "money",
+          "type": "number",
+          "unit": "money",
+          "nullable": false,
+          "description": "Money held at the end of the tick."
+        },
+        {
+          "name": "employer",
+          "type": "integer",
+          "unit": null,
+          "nullable": false,
+          "description": "The venture the individual works for."
+        },
+        {
+          "name": "wage",
+          "type": "number",
+          "unit": "money per tick",
+          "nullable": false,
+          "description": "Wage received in this tick."
+        },
+        {
+          "name": "dividend",
+          "type": "number",
+          "unit": "money per tick",
+          "nullable": false,
+          "description": "Received as a shareholder in this tick."
+        },
+        {
+          "name": "spent",
+          "type": "number",
+          "unit": "money per tick",
+          "nullable": false,
+          "description": "Spent on the living cost in this tick."
+        },
+        {
+          "name": "below_living_cost",
+          "type": "boolean",
+          "unit": null,
+          "nullable": false,
+          "description": "Could not pay the full living cost this tick."
+        }
+      ]
+    },
+    "ventures": {
+      "description": "One row per venture per tick.",
+      "columns": [
+        {
+          "name": "tick",
+          "type": "integer",
+          "unit": null,
+          "nullable": false,
+          "description": "The tick the row describes. 0 is the state before the first."
+        },
+        {
+          "name": "id",
+          "type": "integer",
+          "unit": null,
+          "nullable": false,
+          "description": "The venture."
+        },
+        {
+          "name": "founder",
+          "type": "integer",
+          "unit": null,
+          "nullable": false,
+          "description": "The individual who started it. May no longer be alive."
+        },
+        {
+          "name": "promise",
+          "type": "number",
+          "unit": "from 0 to 1",
+          "nullable": false,
+          "description": "How good the idea looked."
+        },
+        {
+          "name": "capital",
+          "type": "number",
+          "unit": "money",
+          "nullable": false,
+          "description": "Money the venture holds at the end of the tick."
+        },
+        {
+          "name": "employees",
+          "type": "integer",
+          "unit": null,
+          "nullable": false,
+          "description": "Individuals working for it in this tick."
+        },
+        {
+          "name": "revenue",
+          "type": "number",
+          "unit": "money per tick",
+          "nullable": false,
+          "description": "Living-cost spending it took in this tick."
+        },
+        {
+          "name": "wages_paid",
+          "type": "number",
+          "unit": "money per tick",
+          "nullable": false,
+          "description": "Wages it paid in this tick."
+        },
+        {
+          "name": "dividends_paid",
+          "type": "number",
+          "unit": "money per tick",
+          "nullable": false,
+          "description": "What it paid to its shareholders in this tick."
+        }
+      ]
+    },
+    "shares": {
+      "description": "One row per shareholding per tick. The shares of a venture add up to 1.",
+      "columns": [
+        {
+          "name": "tick",
+          "type": "integer",
+          "unit": null,
+          "nullable": false,
+          "description": "The tick the row describes. 0 is the state before the first."
+        },
+        {
+          "name": "venture",
+          "type": "integer",
+          "unit": null,
+          "nullable": false,
+          "description": "The venture."
+        },
+        {
+          "name": "holder",
+          "type": "integer",
+          "unit": null,
+          "nullable": false,
+          "description": "The individual who holds the share."
+        },
+        {
+          "name": "share",
+          "type": "number",
+          "unit": "from 0 to 1",
+          "nullable": false,
+          "description": "The part of the venture held."
+        }
+      ]
+    },
+    "attempts": {
+      "description": "One row per attempt to turn an idea into a venture.",
+      "columns": [
+        {
+          "name": "tick",
+          "type": "integer",
+          "unit": null,
+          "nullable": false,
+          "description": "The tick of the attempt."
+        },
+        {
+          "name": "founder",
+          "type": "integer",
+          "unit": null,
+          "nullable": false,
+          "description": "The individual with the idea."
+        },
+        {
+          "name": "promise",
+          "type": "number",
+          "unit": "from 0 to 1",
+          "nullable": false,
+          "description": "How good the idea looks."
+        },
+        {
+          "name": "own_money",
+          "type": "number",
+          "unit": "money",
+          "nullable": false,
+          "description": "What the founder could pay from spare money."
+        },
+        {
+          "name": "own_work",
+          "type": "number",
+          "unit": "money",
+          "nullable": false,
+          "description": "What the founder could add by working in free time."
+        },
+        {
+          "name": "investor",
+          "type": "integer",
+          "unit": null,
+          "nullable": true,
+          "description": "The individual who agreed to invest. Empty if no one did."
+        },
+        {
+          "name": "invested",
+          "type": "number",
+          "unit": "money",
+          "nullable": false,
+          "description": "What the investor would pay."
+        },
+        {
+          "name": "printed",
+          "type": "number",
+          "unit": "money",
+          "nullable": false,
+          "description": "What would be printed."
+        },
+        {
+          "name": "started",
+          "type": "boolean",
+          "unit": null,
+          "nullable": false,
+          "description": "Whether the whole cost was covered and the venture began."
+        },
+        {
+          "name": "venture",
+          "type": "integer",
+          "unit": null,
+          "nullable": true,
+          "description": "The venture that began. Empty if none did."
+        }
+      ]
+    }
+  }
+}
