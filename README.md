@@ -29,7 +29,9 @@ uv sync
 
 | Path | Purpose |
 |---|---|
-| `src/per_capita/config.py` | Every baseline and impact of a run, with defaults. |
+| `src/per_capita/config.py` | Every setting of a run, defined once with kind, limits and default. |
+| `src/per_capita/tables.py` | Every recorded table and column, defined once. |
+| `schemas/` | The generated schema files for settings and tables. |
 | `src/per_capita/chance.py` | How a baseline is shifted by impacts and converted to the tick length. |
 | `src/per_capita/simulation.py` | The rules. `run(config)` returns all recorded data. |
 | `src/per_capita/measure.py` | First readings of the data. |
@@ -46,7 +48,9 @@ uv run per-capita --years 50 --seed 1
 
 This writes one CSV file per table into `out/` and prints a short summary. The same settings and seed always give the same data.
 
-Settings come from a JSON file. Any setting left out keeps its default; the full list with defaults is the `Config` class in `src/per_capita/config.py`. All amounts and chances are per year and are converted to the tick length.
+Settings come from a JSON file. Any setting left out keeps its default. Every setting, with its kind, limits, default and meaning, is in `schemas/config.schema.json`. All amounts and chances are per year and are converted to the tick length.
+
+A setting that is misspelt, of the wrong kind or out of range stops the run with a message naming it.
 
 ```json
 {
@@ -74,6 +78,21 @@ Every table has one row per item per tick, starting with tick 0, the state befor
 | `ventures.csv` | venture and tick | founder, promise, capital, employees, revenue, wages and dividends paid |
 | `shares.csv` | shareholding and tick | venture, holder, share |
 | `attempts.csv` | attempt to start a venture | founder, promise, where the funding came from, whether it started |
+
+Every column, with its kind, unit, meaning and whether it can be empty, is in `schemas/tables.json`. Each run writes a copy as `tables.json` next to its CSV files, with a version number that is raised whenever the tables change. In the CSV files an empty cell means no value, and true/false is written as `true` and `false`.
+
+### Schemas
+
+| File | Describes | Format |
+|---|---|---|
+| `schemas/config.schema.json` | The settings | JSON Schema, draft 2020-12 |
+| `schemas/tables.json` | The recorded tables and columns | A plain list per table: name, type, unit, nullable, description |
+
+Both files are generated from the definitions in `config.py` and `tables.py`, which are also what the code checks against. After changing a setting or a column, regenerate them; a test fails if they are out of date.
+
+```sh
+uv run per-capita --schemas schemas
+```
 
 ### What happens in a tick
 

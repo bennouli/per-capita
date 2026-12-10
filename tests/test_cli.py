@@ -58,3 +58,40 @@ def test_help_says_what_the_command_is(capsys):
     with pytest.raises(SystemExit):
         main(["--help"])
     assert "Command-line entry point" in capsys.readouterr().out
+
+
+def test_a_run_writes_the_description_of_its_tables_next_to_them(tmp_path, capsys):
+    from per_capita.tables import tables_schema
+
+    out = tmp_path / "out"
+    main(["--config", str(write_config(tmp_path)), "--out", str(out)])
+    assert json.loads((out / "tables.json").read_text()) == tables_schema()
+
+
+def test_csv_writes_empty_and_true_false_as_the_description_says(tmp_path, capsys):
+    out = tmp_path / "out"
+    main(["--config", str(write_config(tmp_path, starting_money=0)), "--out", str(out)])
+    with (out / "individuals.csv").open() as file:
+        records = list(csv.DictReader(file))
+    assert records[0]["parent"] == ""
+    assert records[0]["below_living_cost"] == "false"
+    assert records[-1]["below_living_cost"] == "true"
+    csv_rules = json.loads((out / "tables.json").read_text())["csv"]
+    assert csv_rules == {"empty": "", "true": "true", "false": "false"}
+
+
+def test_the_schemas_can_be_written_without_running_anything(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    main(["--schemas", "schemas"])
+    assert sorted(p.name for p in (tmp_path / "schemas").iterdir()) == [
+        "config.schema.json",
+        "tables.json",
+    ]
+    assert not (tmp_path / "out").exists()
+    schema = json.loads((tmp_path / "schemas" / "config.schema.json").read_text())
+    assert "population" in schema["properties"]
+
+
+def test_a_zero_on_the_command_line_is_not_ignored(tmp_path):
+    with pytest.raises(SystemExit, match="years must be at least 1"):
+        main(["--years", "0", "--out", str(tmp_path / "out")])

@@ -1,0 +1,192 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "per capita configuration",
+  "description": "All amounts and chances are per year unless stated otherwise.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "seed": {
+      "type": "integer",
+      "description": "Random seed. The same settings and seed give the same data.",
+      "default": 1
+    },
+    "years": {
+      "type": "integer",
+      "description": "Length of the run in years.",
+      "minimum": 1,
+      "default": 50
+    },
+    "tick_length": {
+      "type": "string",
+      "description": "Length of one tick.",
+      "enum": [
+        "day",
+        "week",
+        "month",
+        "year"
+      ],
+      "default": "month"
+    },
+    "population": {
+      "type": "integer",
+      "description": "Number of individuals.",
+      "minimum": 1,
+      "default": 200
+    },
+    "starting_money": {
+      "type": "number",
+      "description": "Money of each individual at the start.",
+      "minimum": 0,
+      "default": 12000.0
+    },
+    "starting_ventures": {
+      "type": "integer",
+      "description": "Ventures that exist at the start, each owned by one individual.",
+      "minimum": 1,
+      "default": 5
+    },
+    "starting_venture_capital": {
+      "type": "number",
+      "description": "Money each starting venture holds.",
+      "minimum": 0,
+      "default": 0.0
+    },
+    "inhibitors": {
+      "type": "array",
+      "description": "The factors a background can consist of. Several can apply at once.",
+      "default": [],
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "share",
+          "impacts"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What the inhibitor is called."
+          },
+          "share": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "The part of the starting population it applies to."
+          },
+          "impacts": {
+            "type": "object",
+            "description": "Multipliers by what they apply to. 1 changes nothing.",
+            "additionalProperties": false,
+            "properties": {
+              "skill": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Multiplies what becomes of the potential for skill."
+              },
+              "creativity": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Multiplies what becomes of the potential for creativity."
+              },
+              "hiring": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Multiplies the weight in a venture's wages."
+              },
+              "investor_funding": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Multiplies the chance that an investor funds this founder's venture."
+              },
+              "starting_money": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Multiplies the money at the start of the run."
+              }
+            }
+          }
+        }
+      }
+    },
+    "living_cost": {
+      "type": "number",
+      "description": "What every individual has to spend, per year.",
+      "minimum": 0,
+      "default": 12000.0
+    },
+    "lifetime": {
+      "type": "number",
+      "description": "Years of life.",
+      "exclusiveMinimum": 0,
+      "default": 100.0
+    },
+    "lifetime_loss_below_living_cost": {
+      "type": "number",
+      "description": "Years of life lost per year spent below the living cost.",
+      "minimum": 0,
+      "default": 0.5
+    },
+    "idea_chance": {
+      "type": "number",
+      "description": "Chance per year of having an idea, at creativity 1.",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0.05
+    },
+    "job_change_chance": {
+      "type": "number",
+      "description": "Chance per year of changing employer.",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0.1
+    },
+    "reserve_years": {
+      "type": "number",
+      "description": "Years of living cost an individual keeps back. Money above it is spare.",
+      "minimum": 0,
+      "default": 1.0
+    },
+    "venture_cost": {
+      "type": "number",
+      "description": "What a venture costs to start, once.",
+      "exclusiveMinimum": 0,
+      "default": 50000.0
+    },
+    "investor_chance": {
+      "type": "number",
+      "description": "Chance per attempt that an investor funds a venture, at promise 1.",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0.5
+    },
+    "printing_chance": {
+      "type": "number",
+      "description": "Chance per attempt that money is printed for what is still missing.",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0.1
+    },
+    "own_work_years": {
+      "type": "number",
+      "description": "Years of free time a founder can put into a venture in place of money.",
+      "minimum": 0,
+      "default": 1.0
+    },
+    "wage_share": {
+      "type": "number",
+      "description": "Part of a venture's revenue paid as wages. The rest goes to its shareholders.",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0.8
+    },
+    "capital_spend": {
+      "type": "number",
+      "description": "Part of a venture's capital paid out as wages, per year.",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0.2
+    }
+  }
+}

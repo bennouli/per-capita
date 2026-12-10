@@ -6,10 +6,12 @@ import csv
 import json
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
-from per_capita.config import parse_config
+from per_capita.config import config_schema, parse_config
 from per_capita.measure import top_share
-from per_capita.simulation import Table, run
+from per_capita.simulation import run
+from per_capita.tables import CSV, Table, tables_schema
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -18,23 +20,46 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--out", type=Path, default=Path("out"), help="folder for the CSV files")
     parser.add_argument("--years", type=int, help="overrides the config")
     parser.add_argument("--seed", type=int, help="overrides the config")
+    parser.add_argument("--schemas", type=Path, help="write the schema files here and stop")
     args = parser.parse_args(argv)
+    if args.schemas:
+        _write_json(args.schemas / "config.schema.json", config_schema())
+        _write_json(args.schemas / "tables.json", tables_schema())
+        return
 
     settings = json.loads(args.config.read_text()) if args.config else {}
-    settings |= {name: getattr(args, name) for name in ("years", "seed") if getattr(args, name)}
+    settings |= {
+        name: getattr(args, name) for name in ("years", "seed") if getattr(args, name) is not None
+    }
     try:
         config = parse_config(settings)
     except ValueError as error:
         raise SystemExit(f"invalid config: {error}") from None
 
     tables = run(config)
-    args.out.mkdir(parents=True, exist_ok=True)
+    _write_json(args.out / "tables.json", tables_schema())
     for name, table in tables.items():
         with (args.out / f"{name}.csv").open("w", newline="") as file:
             writer = csv.writer(file)
             writer.writerow(table.columns)
-            writer.writerows(table.rows)
+            writer.writerows([_cell(value) for value in row] for row in table.rows)
     print(_report(tables, config.years, args.out))
+
+
+def _cell(value: Any) -> Any:
+    """Checked by identity: as dictionary keys, True and False would also match 1 and 0."""
+    if value is None:
+        return CSV["empty"]
+    if value is True:
+        return CSV["true"]
+    if value is False:
+        return CSV["false"]
+    return value
+
+
+def _write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2) + "\n")
 
 
 def _report(tables: dict[str, Table], years: int, out: Path) -> str:
