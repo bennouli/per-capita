@@ -113,6 +113,7 @@ def test_a_founder_who_can_pay_for_everything_needs_no_one_else():
         assert attempt["started"]
         assert attempt["own_money"] == config.venture_cost
         assert attempt["invested"] == attempt["printed"] == attempt["own_work"] == 0
+        assert attempt["investor"] is None
 
 
 def test_investors_pay_before_money_is_printed_and_get_shares_for_it():
@@ -341,3 +342,52 @@ def test_a_venture_without_employees_takes_and_pays_nothing():
     idle = [v for v in rows(run(config), "ventures") if v["employees"] == 0 and v["tick"] > 0]
     assert idle
     assert all(v["revenue"] == v["wages_paid"] == v["dividends_paid"] == 0 for v in idle)
+
+
+def test_an_inhibitor_reduces_what_becomes_of_creative_potential():
+    config = replace(SMALL, years=1, inhibitors=(Inhibitor("x", 1.0, {"creativity": 0.5}),))
+    for person in rows(run(config), "individuals"):
+        assert person["creativity"] == pytest.approx(person["creativity_potential"] * 0.5)
+        assert person["skill"] == person["skill_potential"]
+
+
+def test_reaching_the_lifetime_exactly_is_the_end():
+    config = replace(SMALL, tick_length="year", lifetime=10, years=30, starting_money=1e9)
+    people = rows(run(config), "individuals")
+    assert max(person["age"] for person in people) == pytest.approx(9.0, abs=1.0)
+    assert all(person["age"] < 10 for person in people)
+
+
+SMALL_CHANGE = replace(
+    SMALL,
+    living_cost=0.0,
+    starting_money=0.0,
+    venture_cost=0.5,
+    idea_chance=1.0,
+    investor_chance=0.0,
+    printing_chance=0.0,
+    years=1,
+)
+
+
+def test_a_venture_missing_less_than_one_unit_of_money_does_not_start():
+    attempts = rows(run(SMALL_CHANGE), "attempts")
+    assert attempts and not any(attempt["started"] for attempt in attempts)
+
+
+def test_money_is_printed_for_less_than_one_unit_too():
+    attempts = rows(run(replace(SMALL_CHANGE, printing_chance=1.0)), "attempts")
+    assert attempts[0]["printed"] == 0.5
+    for attempt in attempts:
+        assert attempt["started"]
+        assert attempt["own_money"] + attempt["own_work"] + attempt["printed"] == pytest.approx(0.5)
+
+
+def test_investors_cover_less_than_one_unit_from_less_than_one_unit_of_spare_money():
+    config = replace(
+        SMALL_CHANGE, starting_money=0.6, reserve_years=0.0, venture_cost=1.0, investor_chance=1.0
+    )
+    first = rows(run(config), "attempts")[0]
+    assert first["own_money"] == pytest.approx(0.6)
+    assert first["invested"] in (0.0, pytest.approx(0.4))
+    assert any(a["invested"] == pytest.approx(0.4) for a in rows(run(config), "attempts"))

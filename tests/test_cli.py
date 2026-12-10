@@ -52,3 +52,9 @@ def test_running_again_into_the_same_nested_folder_gives_the_same_files(tmp_path
     first = {path.name: path.read_text() for path in out.iterdir()}
     main(arguments)
     assert {path.name: path.read_text() for path in out.iterdir()} == first
+
+
+def test_help_says_what_the_command_is(capsys):
+    with pytest.raises(SystemExit):
+        main(["--help"])
+    assert "Command-line entry point" in capsys.readouterr().out

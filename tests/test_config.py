@@ -60,6 +60,8 @@ def test_the_edges_of_every_range_are_allowed():
         lifetime_loss_below_living_cost=0.0,
         reserve_years=0.0,
         own_work_years=0.0,
+        lifetime=0.5,
+        venture_cost=0.5,
         inhibitors=(Inhibitor("x", 0.0, {"skill": 0.0}), Inhibitor("y", 1.0, {})),
     )
     assert config.population == 1
