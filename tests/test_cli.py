@@ -1,0 +1,54 @@
+import csv
+import json
+
+import pytest
+
+from per_capita.cli import main
+
+TABLES = ["attempts", "individuals", "shares", "ventures", "world"]
+
+
+def write_config(tmp_path, **settings):
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"population": 20, "years": 2, **settings}))
+    return path
+
+
+def test_a_run_writes_one_file_per_table(tmp_path, capsys):
+    out = tmp_path / "out"
+    main(["--config", str(write_config(tmp_path)), "--out", str(out)])
+    assert sorted(path.stem for path in out.glob("*.csv")) == TABLES
+    with (out / "individuals.csv").open() as file:
+        records = list(csv.DictReader(file))
+    assert len(records) == 20 * (2 * 12 + 1)
+    assert records[0]["tick"] == "0"
+    assert float(records[0]["money"]) == 12_000.0
+
+
+def test_a_run_reports_how_money_is_spread_at_the_start_and_the_end(tmp_path, capsys):
+    main(["--config", str(write_config(tmp_path)), "--out", str(tmp_path / "out")])
+    report = capsys.readouterr().out
+    assert "2 years" in report
+    assert "richest 10% hold 10.0% of all money at the start" in report
+    assert "at the end" in report
+
+
+def test_without_a_config_file_the_defaults_run(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    main(["--years", "1"])
+    assert (tmp_path / "out" / "world.csv").exists()
+    assert "1 years" in capsys.readouterr().out
+
+
+def test_an_invalid_config_ends_with_a_readable_message(tmp_path):
+    with pytest.raises(SystemExit, match="population"):
+        main(["--config", str(write_config(tmp_path, population=0))])
+
+
+def test_running_again_into_the_same_nested_folder_gives_the_same_files(tmp_path, capsys):
+    out = tmp_path / "runs" / "first"
+    arguments = ["--config", str(write_config(tmp_path)), "--out", str(out), "--seed", "7"]
+    main(arguments)
+    first = {path.name: path.read_text() for path in out.iterdir()}
+    main(arguments)
+    assert {path.name: path.read_text() for path in out.iterdir()} == first
