@@ -95,6 +95,17 @@ WRONGLY_TYPED = [
     (inhibitor(name=5), "name"),
     (inhibitor(name=""), "name"),
     (inhibitor(colour="red"), "colour"),
+    ({"seed": -1}, "seed"),
+    ({"starting_money": 1e308}, "starting_money"),
+    ({"starting_venture_capital": 1e308}, "starting_venture_capital"),
+    ({"venture_cost": 1e308}, "venture_cost"),
+    ({"lifetime_loss_below_living_cost": 1e308}, "lifetime_loss_below_living_cost"),
+    (inhibitor(impacts={"starting_money": 1e308}), "starting_money"),
+    (inhibitor(name="a+b"), "name"),
+    (inhibitor(name=" a"), "name"),
+    (inhibitor(name="a "), "name"),
+    (inhibitor(name="   "), "name"),
+    (inhibitor(name="a\nb"), "name"),
 ]
 
 
@@ -118,3 +129,35 @@ def test_a_number_must_be_finite(value):
 
 def test_a_whole_number_is_fine_where_any_number_is_allowed():
     assert parse_config({"living_cost": 9000}).living_cost == 9000
+
+
+def test_a_whole_number_written_with_a_decimal_point_is_a_whole_number():
+    config = parse_config({"years": 2.0, "population": 200.0})
+    assert (config.years, config.population) == (2, 200)
+    assert type(config.years) is int
+
+
+def test_a_range_error_shows_the_value_given():
+    with pytest.raises(ValueError, match="population must be at least 1, not 0"):
+        parse_config({"population": 0})
+
+
+@pytest.mark.parametrize(
+    "item, message",
+    [
+        ({"name": "x", "impacts": {}}, "inhibitor 'x': share is missing"),
+        ({"share": 1}, "inhibitor '\\?': impacts, name is missing"),
+        (
+            {"name": "x", "share": 1, "impacts": {}, "colour": 1},
+            "inhibitor 'x': unknown field colour",
+        ),
+    ],
+)
+def test_an_incomplete_inhibitor_is_named_in_plain_words(item, message):
+    with pytest.raises(ValueError, match=message) as error:
+        parse_config({"inhibitors": [item]})
+    assert "__init__" not in str(error.value)
+
+
+def test_a_name_may_contain_spaces_inside():
+    assert parse_config(inhibitor(name="low family means")).inhibitors[0].name == "low family means"

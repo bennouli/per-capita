@@ -8,6 +8,7 @@
     "seed": {
       "type": "integer",
       "description": "Random seed. The same settings and seed give the same data.",
+      "minimum": 0,
       "default": 1
     },
     "years": {
@@ -37,6 +38,7 @@
       "type": "number",
       "description": "Money of each individual at the start.",
       "minimum": 0,
+      "maximum": 1000000000000.0,
       "default": 12000.0
     },
     "starting_ventures": {
@@ -49,11 +51,12 @@
       "type": "number",
       "description": "Money each starting venture holds.",
       "minimum": 0,
+      "maximum": 1000000000000.0,
       "default": 0.0
     },
     "inhibitors": {
       "type": "array",
-      "description": "The factors a background can consist of. Several can apply at once.",
+      "description": "The factors a background can consist of. Several can apply at once. Names must be unique.",
       "default": [],
       "items": {
         "type": "object",
@@ -66,14 +69,14 @@
         "properties": {
           "name": {
             "type": "string",
-            "minLength": 1,
-            "description": "What the inhibitor is called."
+            "pattern": "^[^+\\s]([^+\\n\\r]*[^+\\s])?$",
+            "description": "What the inhibitor is called. Not empty, no + or line break, no space at either end."
           },
           "share": {
             "type": "number",
             "minimum": 0,
             "maximum": 1,
-            "description": "The part of the starting population it applies to."
+            "description": "The chance that it applies to each individual of the starting population."
           },
           "impacts": {
             "type": "object",
@@ -83,26 +86,31 @@
               "skill": {
                 "type": "number",
                 "minimum": 0,
+                "maximum": 1000000.0,
                 "description": "Multiplies what becomes of the potential for skill."
               },
               "creativity": {
                 "type": "number",
                 "minimum": 0,
+                "maximum": 1000000.0,
                 "description": "Multiplies what becomes of the potential for creativity."
               },
               "hiring": {
                 "type": "number",
                 "minimum": 0,
+                "maximum": 1000000.0,
                 "description": "Multiplies the weight in a venture's wages."
               },
               "investor_funding": {
                 "type": "number",
                 "minimum": 0,
+                "maximum": 1000000.0,
                 "description": "Multiplies the chance that an investor funds this founder's venture."
               },
               "starting_money": {
                 "type": "number",
                 "minimum": 0,
+                "maximum": 1000000.0,
                 "description": "Multiplies the money at the start of the run."
               }
             }
@@ -114,18 +122,21 @@
       "type": "number",
       "description": "What every individual has to spend, per year.",
       "minimum": 0,
+      "maximum": 1000000000000.0,
       "default": 12000.0
     },
     "lifetime": {
       "type": "number",
       "description": "Years of life.",
       "exclusiveMinimum": 0,
+      "maximum": 1000,
       "default": 100.0
     },
     "lifetime_loss_below_living_cost": {
       "type": "number",
       "description": "Years of life lost per year spent below the living cost.",
       "minimum": 0,
+      "maximum": 1000000000000.0,
       "default": 0.5
     },
     "idea_chance": {
@@ -146,12 +157,14 @@
       "type": "number",
       "description": "Years of living cost an individual keeps back. Money above it is spare.",
       "minimum": 0,
+      "maximum": 1000000000000.0,
       "default": 1.0
     },
     "venture_cost": {
       "type": "number",
       "description": "What a venture costs to start, once.",
       "exclusiveMinimum": 0,
+      "maximum": 1000000000000.0,
       "default": 50000.0
     },
     "investor_chance": {
@@ -172,6 +185,7 @@
       "type": "number",
       "description": "Years of free time a founder can put into a venture in place of money.",
       "minimum": 0,
+      "maximum": 1000000000000.0,
       "default": 1.0
     },
     "wage_share": {

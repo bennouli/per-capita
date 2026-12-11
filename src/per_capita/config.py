@@ -3,6 +3,7 @@
 Each setting is defined once, with its kind, limits and meaning. Both the checks on
 construction and the JSON Schema are read from that definition."""
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field, fields
 from math import isfinite
@@ -19,6 +20,9 @@ IMPACTED = {
     "starting_money": "Multiplies the money at the start of the run.",
 }
 
+# Above this, sums of money stop being exact and can overflow.
+_LARGEST = 1e12
+
 _KINDS = {
     "integer": (int, "a whole number"),
     "number": ((int, float), "a number"),
@@ -28,7 +32,6 @@ _LIMITS = {
     "minimum": (lambda value, limit: value >= limit, "at least"),
     "maximum": (lambda value, limit: value <= limit, "at most"),
     "exclusiveMinimum": (lambda value, limit: value > limit, "above"),
-    "minLength": (lambda value, limit: len(value) >= limit, "at least this many characters:"),
 }
 
 
@@ -39,7 +42,7 @@ def _check(name: str, value: Any, spec: Mapping[str, Any]) -> None:
         raise ValueError(f"{name} must be one of: {', '.join(spec['enum'])}")
     for limit, (holds, wording) in _LIMITS.items():
         if limit in spec and not holds(value, spec[limit]):
-            raise ValueError(f"{name} must be {wording} {spec[limit]}")
+            raise ValueError(f"{name} must be {wording} {spec[limit]}, not {value!r}")
 
 
 def _check_kind(name: str, value: Any, kind: str) -> None:
@@ -59,19 +62,24 @@ def _chance(default: float, description: str) -> Any:
 
 
 def _amount(default: float, description: str) -> Any:
-    return _setting("number", default, description, minimum=0)
+    return _setting("number", default, description, minimum=0, maximum=_LARGEST)
 
 
 _INHIBITOR = {
-    "name": {"type": "string", "minLength": 1, "description": "What the inhibitor is called."},
+    "name": {
+        "type": "string",
+        "pattern": r"^[^+\s]([^+\n\r]*[^+\s])?$",
+        "description": "What the inhibitor is called. Not empty, no + or line break, "
+        "no space at either end.",
+    },
     "share": {
         "type": "number",
         "minimum": 0,
         "maximum": 1,
-        "description": "The part of the starting population it applies to.",
+        "description": "The chance that it applies to each individual of the starting population.",
     },
 }
-_IMPACT = {"type": "number", "minimum": 0}
+_IMPACT = {"type": "number", "minimum": 0, "maximum": 1e6}
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +93,11 @@ class Inhibitor:
 
     def __post_init__(self) -> None:
         _check("inhibitor name", self.name, _INHIBITOR["name"])
+        if not re.fullmatch(_INHIBITOR["name"]["pattern"], self.name):
+            raise ValueError(
+                f"inhibitor name {self.name!r} must not be empty, contain + or a line break, "
+                "or start or end with a space"
+            )
         about = f"inhibitor {self.name!r}:"
         _check(f"{about} share", self.share, _INHIBITOR["share"])
         if not isinstance(self.impacts, Mapping):
@@ -101,7 +114,7 @@ class Config:
     """All amounts and chances are per year unless stated otherwise."""
 
     seed: int = _setting(
-        "integer", 1, "Random seed. The same settings and seed give the same data."
+        "integer", 1, "Random seed. The same settings and seed give the same data.", minimum=0
     )
     years: int = _setting("integer", 50, "Length of the run in years.", minimum=1)
     tick_length: str = _setting("string", "month", "Length of one tick.", enum=list(TICK_LENGTHS))
@@ -117,13 +130,14 @@ class Config:
         default=(),
         metadata={
             "type": "array",
-            "description": "The factors a background can consist of. Several can apply at once.",
+            "description": "The factors a background can consist of. Several can apply at once. "
+            "Names must be unique.",
         },
     )
 
     # Individuals
     living_cost: float = _amount(12_000.0, "What every individual has to spend, per year.")
-    lifetime: float = _setting("number", 100.0, "Years of life.", exclusiveMinimum=0)
+    lifetime: float = _setting("number", 100.0, "Years of life.", exclusiveMinimum=0, maximum=1000)
     lifetime_loss_below_living_cost: float = _amount(
         0.5, "Years of life lost per year spent below the living cost."
     )
@@ -135,7 +149,11 @@ class Config:
 
     # Ventures
     venture_cost: float = _setting(
-        "number", 50_000.0, "What a venture costs to start, once.", exclusiveMinimum=0
+        "number",
+        50_000.0,
+        "What a venture costs to start, once.",
+        exclusiveMinimum=0,
+        maximum=_LARGEST,
     )
     investor_chance: float = _chance(
         0.5, "Chance per attempt that an investor funds a venture, at promise 1."
@@ -168,6 +186,14 @@ def parse_config(data: Mapping[str, Any]) -> Config:
     if unknown:
         raise ValueError(f"unknown setting: {', '.join(unknown)}")
     values = dict(data)
+    for setting in fields(Config):
+        value = values.get(setting.name)
+        if (
+            setting.metadata["type"] == "integer"
+            and isinstance(value, float)
+            and value.is_integer()
+        ):
+            values[setting.name] = int(value)
     if "inhibitors" in values:
         values["inhibitors"] = _parse_inhibitors(values["inhibitors"])
     return Config(**values)
@@ -180,10 +206,13 @@ def _parse_inhibitors(items: Any) -> tuple[Inhibitor, ...]:
 
 
 def _parse_inhibitor(item: Mapping[str, Any]) -> Inhibitor:
-    try:
-        return Inhibitor(**item)
-    except TypeError as error:
-        raise ValueError(f"inhibitor {item.get('name', '?')!r}: {error}") from None
+    about = f"inhibitor {item.get('name', '?')!r}:"
+    expected = {"name", "share", "impacts"}
+    if missing := sorted(expected - item.keys()):
+        raise ValueError(f"{about} {', '.join(missing)} is missing")
+    if unknown := sorted(item.keys() - expected):
+        raise ValueError(f"{about} unknown field {', '.join(unknown)}")
+    return Inhibitor(**item)
 
 
 def config_schema() -> dict[str, Any]:

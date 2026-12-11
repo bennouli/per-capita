@@ -58,6 +58,8 @@ def test_the_schema_accepts_what_the_parser_accepts():
     parse_config(example)
     jsonschema.validate(example, config_schema())
     jsonschema.validate({}, config_schema())
+    parse_config({"years": 2.0})
+    jsonschema.validate({"years": 2.0}, config_schema())
 
 
 @pytest.mark.parametrize("data", OUT_OF_RANGE + [data for data, _ in WRONGLY_TYPED])
