@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 # Raised whenever a table or column is added, removed, renamed or changes its meaning.
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 # How the kinds are written in CSV files. Numbers are written as they are.
 CSV = {"empty": "", "true": "true", "false": "false"}
@@ -70,9 +70,20 @@ TABLES: dict[str, tuple[str, tuple[Column, ...]]] = {
                 "The individual this one replaced. Empty for the starting population.",
                 True,
             ),
-            Column("background", "string", "Names of the inhibitors that apply, joined by +."),
+            Column(
+                "background",
+                "string",
+                "Names of the inhibitors that apply, joined by +. Empty if none applies.",
+                nullable=True,
+            ),
             Column("age", "number", "Age.", "years"),
-            Column("lifetime", "number", "Age at which the individual dies.", "years"),
+            Column(
+                "lifetime",
+                "number",
+                "Age at which the individual dies. Once the age has reached it, "
+                "this row is the individual's last.",
+                "years",
+            ),
             Column("skill_potential", "number", "Potential for skill.", _BETWEEN_0_AND_1),
             Column("creativity_potential", "number", "Potential for creativity.", _BETWEEN_0_AND_1),
             Column("skill", "number", "Skill potential after the background's impact."),

@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "csv": {
     "empty": "",
     "true": "true",
@@ -88,8 +88,8 @@
           "name": "background",
           "type": "string",
           "unit": null,
-          "nullable": false,
-          "description": "Names of the inhibitors that apply, joined by +."
+          "nullable": true,
+          "description": "Names of the inhibitors that apply, joined by +. Empty if none applies."
         },
         {
           "name": "age",
@@ -103,7 +103,7 @@
           "type": "number",
           "unit": "years",
           "nullable": false,
-          "description": "Age at which the individual dies."
+          "description": "Age at which the individual dies. Once the age has reached it, this row is the individual's last."
         },
         {
           "name": "skill_potential",

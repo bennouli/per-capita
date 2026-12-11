@@ -77,13 +77,18 @@ class _World:
 
     def __post_init__(self) -> None:
         config = self.config
-        self.rng = Random(config.seed)
+        self.rng = self._stream("events")
         self.ticks = ticks_per_year(config.tick_length)
         self.tables = new_tables()
         for _ in range(config.population):
-            background = tuple(i.name for i in config.inhibitors if self.rng.random() < i.share)
-            person = self._spawn(None, background, 0.0)
-            person.age = self.rng.uniform(0, config.lifetime)
+            id = self._new_id()
+            background = tuple(
+                inhibitor.name
+                for inhibitor in config.inhibitors
+                if self._stream("background", id, inhibitor.name).random() < inhibitor.share
+            )
+            person = self._spawn(id, None, background, 0.0)
+            person.age = self._stream("age", id).uniform(0, config.lifetime)
             person.money = config.starting_money * self._impact(person, "starting_money")
         for _ in range(config.starting_ventures):
             owner = self.rng.choice(list(self.people))
@@ -92,6 +97,11 @@ class _World:
             person.employer = self._any_venture()
 
     # Building blocks
+
+    def _stream(self, *purpose: object) -> Random:
+        """A random stream of its own for one purpose, so that what is drawn for one
+        individual does not depend on what was drawn for anyone or anything else."""
+        return Random(":".join(map(str, (self.config.seed, *purpose))))
 
     def _new_id(self) -> int:
         self._next_id += 1
@@ -104,13 +114,16 @@ class _World:
             if inhibitor.name in person.background
         )
 
-    def _spawn(self, parent: int | None, background: tuple[str, ...], money: float) -> Individual:
+    def _spawn(
+        self, id: int, parent: int | None, background: tuple[str, ...], money: float
+    ) -> Individual:
+        potential = self._stream("potential", id)
         person = Individual(
-            id=self._new_id(),
+            id=id,
             parent=parent,
             background=background,
-            skill_potential=self.rng.random(),
-            creativity_potential=self.rng.random(),
+            skill_potential=potential.random(),
+            creativity_potential=potential.random(),
             skill=0.0,
             creativity=0.0,
             age=0.0,
@@ -157,7 +170,7 @@ class _World:
         with their background, money and shares."""
         del self.people[dead.id]
         self.deaths += 1
-        child = self._spawn(dead.id, dead.background, dead.money)
+        child = self._spawn(self._new_id(), dead.id, dead.background, dead.money)
         child.employer = self._any_venture()
         for venture in self.ventures.values():
             if dead.id in venture.shares:
@@ -172,7 +185,7 @@ class _World:
             person.money -= person.spent
             person.below_living_cost = person.spent < cost
             if person.below_living_cost:
-                person.lifetime -= loss
+                person.lifetime = max(person.age, person.lifetime - loss)
             total += person.spent
         return total
 
@@ -267,7 +280,9 @@ class _World:
     def _start(self, founder: Individual, promise: float, funding: Funding) -> Venture:
         cost = self.config.venture_cost
         founder.money -= funding.own_money
-        shares = {founder.id: (cost - funding.invested) / cost}
+        shares = {}
+        if funding.invested < cost:
+            shares[founder.id] = (cost - funding.invested) / cost
         if funding.investor:
             funding.investor.money -= funding.invested
             shares[funding.investor.id] = funding.invested / cost
@@ -280,8 +295,9 @@ class _World:
     def _change_jobs(self) -> None:
         chance = per_tick(self.config.job_change_chance, self.ticks)
         for person in self.people.values():
-            if self.rng.random() < chance:
-                person.employer = self._any_venture()
+            others = [venture for venture in self.ventures if venture != person.employer]
+            if others and self.rng.random() < chance:
+                person.employer = self.rng.choice(others)
 
     # Recording
 
@@ -303,7 +319,7 @@ class _World:
                 tick=tick,
                 id=p.id,
                 parent=p.parent,
-                background="+".join(p.background),
+                background="+".join(p.background) or None,
                 age=p.age,
                 lifetime=p.lifetime,
                 skill_potential=p.skill_potential,

@@ -168,7 +168,7 @@ def test_a_hiring_impact_lowers_the_wage():
     for person in rows(run(config), "individuals"):
         wages[person["background"]].append(person["wage"])
     mean = {background: sum(values) / len(values) for background, values in wages.items()}
-    assert mean["x"] < 0.5 * mean[""]
+    assert mean["x"] < 0.5 * mean[None]
 
 
 def test_below_living_cost_shortens_the_lifetime():
@@ -310,7 +310,7 @@ def test_investors_are_drawn_by_how_much_spare_money_they_have():
     background = {p["id"]: p["background"] for p in rows(tables, "individuals")}
     investors = [a["investor"] for a in rows(tables, "attempts") if a["invested"] > 0]
     assert len(investors) > 20
-    assert sum(background[investor] == "" for investor in investors) > 0.9 * len(investors)
+    assert sum(background[investor] is None for investor in investors) > 0.9 * len(investors)
 
 
 def test_everyone_ages_by_one_tick_per_tick():
@@ -391,3 +391,67 @@ def test_investors_cover_less_than_one_unit_from_less_than_one_unit_of_spare_mon
     assert first["own_money"] == pytest.approx(0.6)
     assert first["invested"] in (0.0, pytest.approx(0.4))
     assert any(a["invested"] == pytest.approx(0.4) for a in rows(run(config), "attempts"))
+
+
+def test_an_inhibitor_that_applies_to_nobody_changes_nothing():
+    assert run(replace(SMALL, inhibitors=(Inhibitor("x", 0.0, {"skill": 0.0}),))) == run(SMALL)
+
+
+def test_adding_an_inhibitor_keeps_the_same_starting_population():
+    def start(config):
+        return by_tick(rows(run(config), "individuals"))[0]
+
+    held_back = replace(SMALL, inhibitors=(Inhibitor("x", 0.5, {"skill": 0.5}),))
+    both = replace(held_back, inhibitors=(Inhibitor("y", 0.5, {}), *held_back.inhibitors))
+    same = ("id", "age", "skill_potential", "creativity_potential")
+    for plain, with_one, with_two in zip(start(SMALL), start(held_back), start(both), strict=True):
+        assert [plain[k] for k in same] == [with_one[k] for k in same]
+        assert ("x" in (with_one["background"] or "")) == ("x" in (with_two["background"] or ""))
+    assert {p["background"] for p in start(held_back)} == {None, "x"}
+
+
+def test_nobody_is_listed_as_holding_nothing_of_a_venture():
+    config = replace(
+        NEEDS_INVESTORS,
+        printing_chance=1.0,
+        starting_money=1e7,
+        inhibitors=(Inhibitor("poor", 0.5, {"starting_money": 0.0}),),
+    )
+    tables = run(config)
+    paid_in_full = [a for a in rows(tables, "attempts") if a["invested"] == config.venture_cost]
+    assert paid_in_full
+    shares = rows(tables, "shares")
+    assert all(share["share"] > 0 for share in shares)
+    first = paid_in_full[0]
+    holders = {s["holder"] for s in shares if s["venture"] == first["venture"]}
+    assert first["founder"] not in holders
+
+
+def test_a_lifetime_never_falls_below_the_age_reached():
+    config = replace(SMALL, starting_money=0.0, lifetime_loss_below_living_cost=1000.0, years=2)
+    people = rows(run(config), "individuals")
+    assert all(person["lifetime"] >= person["age"] >= 0 for person in people)
+    assert any(person["lifetime"] == person["age"] for person in people)
+
+
+def test_changing_jobs_means_another_employer():
+    config = replace(SMALL, job_change_chance=1.0, idea_chance=0.0, starting_money=1e9, years=1)
+    people = by_tick(rows(run(config), "individuals"))
+    before = {person["id"]: person["employer"] for person in people[1]}
+    stayed = [p for p in people[2] if before.get(p["id"]) == p["employer"]]
+    assert not stayed
+
+
+def test_with_one_venture_there_is_nowhere_else_to_go():
+    config = replace(SMALL, job_change_chance=1.0, idea_chance=0.0, starting_ventures=1, years=1)
+    assert len({person["employer"] for person in rows(run(config), "individuals")}) == 1
+
+
+def test_part_owners_receive_their_part_of_the_dividends():
+    config = replace(NEEDS_INVESTORS, starting_money=40_000.0, years=5)
+    tables = run(config)
+    assert any(0 < share["share"] < 1 for share in rows(tables, "shares"))
+    people = by_tick(rows(tables, "individuals"))
+    for tick, ventures in by_tick(rows(tables, "ventures")).items():
+        paid = sum(venture["dividends_paid"] for venture in ventures)
+        assert sum(person["dividend"] for person in people[tick]) == pytest.approx(paid)
