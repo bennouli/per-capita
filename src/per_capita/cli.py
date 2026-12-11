@@ -4,14 +4,17 @@ so the rest of the package stays free of file access and can run in the browser.
 import argparse
 import csv
 import json
+import os
 from collections.abc import Sequence
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from per_capita.config import config_schema, parse_config
+from per_capita import __version__
+from per_capita.config import Config, config_schema, parse_config
 from per_capita.measure import top_share
 from per_capita.simulation import run
-from per_capita.tables import CSV, Table, tables_schema
+from per_capita.tables import CSV, SCHEMA_VERSION, Table, tables_schema
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -27,7 +30,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         _write_json(args.schemas / "tables.json", tables_schema())
         return
 
-    settings = json.loads(args.config.read_text()) if args.config else {}
+    settings = _read_settings(args.config) if args.config else {}
     settings |= {
         name: getattr(args, name) for name in ("years", "seed") if getattr(args, name) is not None
     }
@@ -36,7 +39,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     except ValueError as error:
         raise SystemExit(f"invalid config: {error}") from None
 
+    _prepare(args.out)
     tables = run(config)
+    _write_json(args.out / "run.json", _run_record(config))
     _write_json(args.out / "tables.json", tables_schema())
     for name, table in tables.items():
         with (args.out / f"{name}.csv").open("w", newline="") as file:
@@ -44,6 +49,35 @@ def main(argv: Sequence[str] | None = None) -> None:
             writer.writerow(table.columns)
             writer.writerows([_cell(value) for value in row] for row in table.rows)
     print(_report(tables, config.years, args.out))
+
+
+def _read_settings(path: Path) -> dict:
+    try:
+        settings = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as error:
+        raise SystemExit(f"cannot read config {path}: {error}") from None
+    if not isinstance(settings, dict):
+        raise SystemExit(f"invalid config: {path} must hold a JSON object of settings")
+    return settings
+
+
+def _prepare(out: Path) -> None:
+    """Make sure the output folder can be written to before any time is spent on the run."""
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        raise SystemExit(f"cannot write to {out}: {error}") from None
+    if not os.access(out, os.W_OK):
+        raise SystemExit(f"cannot write to {out}: permission denied")
+
+
+def _run_record(config: Config) -> dict:
+    """What produced the data. The config part can be used as a config file again."""
+    return {
+        "per_capita_version": __version__,
+        "tables_version": SCHEMA_VERSION,
+        "config": asdict(config),
+    }
 
 
 def _cell(value: Any) -> Any:
@@ -79,8 +113,8 @@ def _report(tables: dict[str, Table], years: int, out: Path) -> str:
             f"ventures: {first['ventures']} at the start, {last['ventures']} at the end",
             f"money: {first['money_total']:,.0f} at the start, {last['money_total']:,.0f} at the"
             f" end, {printed:,.0f} printed",
-            f"richest 10% hold {share['start']:.1%} of all money at the start,"
-            f" {share['end']:.1%} at the end",
+            f"richest 10% of individuals hold {share['start']:.1%} of individuals' money"
+            f" at the start, {share['end']:.1%} at the end",
             f"data written to {out}/",
         ]
     )

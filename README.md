@@ -46,11 +46,11 @@ uv sync
 uv run per-capita --years 50 --seed 1
 ```
 
-This writes one CSV file per table into `out/` and prints a short summary. The same settings and seed always give the same data.
+This writes one CSV file per table into `out/` and prints a short summary. The same settings and seed always give the same data. Each individual's potential, starting age and background are drawn independently of everything else, so two runs with the same seed start with the same people even when other settings differ.
 
 Settings come from a JSON file. Any setting left out keeps its default. Every setting, with its kind, limits, default and meaning, is in `schemas/config.schema.json`. All amounts and chances are per year and are converted to the tick length.
 
-A setting that is misspelt, of the wrong kind or out of range stops the run with a message naming it.
+A setting that is misspelt, of the wrong kind or out of range stops the run with a message naming it. So does a config file that cannot be read or an output folder that cannot be written to, before the simulation starts.
 
 ```json
 {
@@ -65,7 +65,7 @@ A setting that is misspelt, of the wrong kind or out of range stops the run with
 }
 ```
 
-An inhibitor applies to its `share` of the starting population, and an individual can have several. Each impact is a multiplier on one of: `skill`, `creativity`, `hiring`, `investor_funding`, `starting_money`. The numbers above are made up to show the format; they are not taken from data.
+An inhibitor applies to each individual of the starting population with the chance given as `share`, so the part it really reaches varies a little, more so in a small population. An individual can have several. Names must be unique and must not contain `+`. Each impact is a multiplier on one of: `skill`, `creativity`, `hiring`, `investor_funding`, `starting_money`. The numbers above are made up to show the format; they are not taken from data.
 
 ### What is recorded
 
@@ -79,7 +79,7 @@ Every table has one row per item per tick, starting with tick 0, the state befor
 | `shares.csv` | shareholding and tick | venture, holder, share |
 | `attempts.csv` | attempt to start a venture | founder, promise, where the funding came from, whether it started |
 
-Every column, with its kind, unit, meaning and whether it can be empty, is in `schemas/tables.json`. Each run writes a copy as `tables.json` next to its CSV files, with a version number that is raised whenever the tables change. In the CSV files an empty cell means no value, and true/false is written as `true` and `false`.
+Every column, with its kind, unit, meaning and whether it can be empty, is in `schemas/tables.json`. Each run writes a copy as `tables.json` next to its CSV files, with a version number that is raised whenever the tables change. Each run also writes `run.json`: the tool version and the complete settings it ran with, including the seed. Its `config` part can be used as a config file to repeat the run. In the CSV files an empty cell means no value, and true/false is written as `true` and `false`.
 
 ### Schemas
 

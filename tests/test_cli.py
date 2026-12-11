@@ -6,6 +6,7 @@ import pytest
 from per_capita.cli import main
 
 TABLES = ["attempts", "individuals", "shares", "ventures", "world"]
+BOM = "\ufeff"
 
 
 def write_config(tmp_path, **settings):
@@ -29,7 +30,7 @@ def test_a_run_reports_how_money_is_spread_at_the_start_and_the_end(tmp_path, ca
     main(["--config", str(write_config(tmp_path)), "--out", str(tmp_path / "out")])
     report = capsys.readouterr().out
     assert "2 years" in report
-    assert "richest 10% hold 10.0% of all money at the start" in report
+    assert "richest 10% of individuals hold 10.0% of individuals' money at the start" in report
     assert "at the end" in report
 
 
@@ -83,6 +84,8 @@ def test_csv_writes_empty_and_true_false_as_the_description_says(tmp_path, capsy
 def test_the_schemas_can_be_written_without_running_anything(tmp_path, capsys, monkeypatch):
     monkeypatch.chdir(tmp_path)
     main(["--schemas", "schemas"])
+    main(["--schemas", "deep/er/schemas"])
+    assert (tmp_path / "deep" / "er" / "schemas" / "tables.json").exists()
     assert sorted(p.name for p in (tmp_path / "schemas").iterdir()) == [
         "config.schema.json",
         "tables.json",
@@ -95,3 +98,67 @@ def test_the_schemas_can_be_written_without_running_anything(tmp_path, capsys, m
 def test_a_zero_on_the_command_line_is_not_ignored(tmp_path):
     with pytest.raises(SystemExit, match="years must be at least 1"):
         main(["--years", "0", "--out", str(tmp_path / "out")])
+
+
+@pytest.mark.parametrize("content", ["", "{", '{"years": 1,}', "[1]", "null", '"text"', "5"])
+def test_a_config_file_that_is_not_a_json_object_ends_with_a_readable_message(tmp_path, content):
+    path = tmp_path / "broken.json"
+    path.write_text(content)
+    with pytest.raises(SystemExit, match="broken.json"):
+        main(["--config", str(path), "--out", str(tmp_path / "out")])
+
+
+def test_a_config_file_that_cannot_be_read_ends_with_a_readable_message(tmp_path):
+    for path in (tmp_path / "missing.json", tmp_path):
+        with pytest.raises(SystemExit, match="cannot read config"):
+            main(["--config", str(path), "--out", str(tmp_path / "out")])
+    binary = tmp_path / "binary.json"
+    binary.write_bytes(b"\xff\xfe\x00\x01")
+    with pytest.raises(SystemExit, match="binary.json"):
+        main(["--config", str(binary), "--out", str(tmp_path / "out")])
+
+
+def test_a_config_file_with_a_byte_order_mark_works(tmp_path, capsys):
+    path = tmp_path / "config.json"
+    path.write_text(BOM + '{"population": 5, "years": 1}', encoding="utf-8")
+    main(["--config", str(path), "--out", str(tmp_path / "out")])
+    assert "5 individuals" in capsys.readouterr().out
+
+
+def test_an_output_path_that_cannot_be_used_stops_before_anything_runs(tmp_path, monkeypatch):
+    def must_not_run(config):
+        raise AssertionError("the simulation ran")
+
+    monkeypatch.setattr("per_capita.cli.run", must_not_run)
+    taken = tmp_path / "taken"
+    taken.write_text("a file, not a folder")
+    with pytest.raises(SystemExit, match="cannot write to .*taken"):
+        main(["--out", str(taken)])
+    with pytest.raises(SystemExit, match="cannot write to"):
+        main(["--out", str(taken / "below")])
+
+
+def test_a_run_records_the_settings_that_produced_it(tmp_path, capsys):
+    out = tmp_path / "out"
+    inhibitors = [{"name": "x", "share": 0.5, "impacts": {"skill": 0.5}}]
+    main(["--config", str(write_config(tmp_path, inhibitors=inhibitors)), "--out", str(out)])
+    main(
+        [
+            "--config",
+            str(write_config(tmp_path, inhibitors=inhibitors)),
+            "--out",
+            str(out),
+            "--seed",
+            "9",
+        ]
+    )
+    record = json.loads((out / "run.json").read_text())
+    assert record["config"]["seed"] == 9
+    assert record["config"]["population"] == 20
+    assert record["config"]["living_cost"] == 12_000.0
+    assert record["config"]["inhibitors"] == inhibitors
+    assert record["per_capita_version"] and record["tables_version"]
+    again = tmp_path / "again.json"
+    again.write_text(json.dumps(record["config"]))
+    main(["--config", str(again), "--out", str(tmp_path / "out2")])
+    assert (tmp_path / "out2" / "world.csv").read_text() == (out / "world.csv").read_text()
